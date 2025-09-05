@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Possession Timer</title>
+  <style>
+    :root{
+      --bg:#0f172a;
+      --panel:#111827;
+      --text:#e5e7eb;
+      --muted:#9ca3af;
+      --accent:#60a5fa;
+      --danger:#ef4444;
+      --ok:#22c55e;
+      --warn:#f59e0b;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica, Arial;
+      background: radial-gradient(1200px 800px at 50% -20%, #1f2937, #0b1020 60%, #060a13 100%);
+      color:var(--text);
+      min-height:100dvh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:18px;
+    }
+    .app{ width:min(1100px, 100%); display:grid; grid-template-columns: 1.2fr .8fr; gap:16px }
+    @media (max-width: 900px){ .app{ grid-template-columns: 1fr } }
+    .card{
+      background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02));
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:18px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.35);
+      overflow:hidden;
+    }
+    .header{ display:flex; align-items:center; justify-content:space-between; padding:14px 16px; border-bottom:1px solid rgba(255,255,255,.08); background: rgba(0,0,0,.18); position:sticky; top:0; z-index:5 }
+    .title{font-weight:700; letter-spacing:.2px}
+    .grid{display:grid; gap:12px}
+    .pad{padding:16px}
+    .clock{ font-variant-numeric: tabular-nums; font-size: clamp(48px, 8vw, 104px); line-height:1; text-align:center; padding:16px 0 6px; font-weight:800; letter-spacing:1px }
+    .sub{ text-align:center; color:var(--muted); margin-bottom:8px }
+    .row{ display:flex; gap:10px; flex-wrap:wrap }
+    button{
+      appearance:none; border:none; cursor:pointer;
+      border-radius:12px; padding:12px 14px; font-weight:700;
+      background:#1f2937; color:var(--text); border:1px solid rgba(255,255,255,.12);
+      transition: transform .05s ease, background .2s ease, box-shadow .2s ease, border-color .2s ease;
+    }
+    button:hover{ transform: translateY(-1px) }
+    button:active{ transform: translateY(0) scale(.99) }
+    .primary{ background: linear-gradient(180deg,#2563eb,#1d4ed8); border-color: transparent }
+    .ghost{ background: rgba(255,255,255,.04) }
+    .danger{ background: linear-gradient(180deg,#ef4444,#b91c1c); border-color:transparent }
+    .warn{ background: linear-gradient(180deg,#f59e0b,#d97706); border-color:transparent }
+    .ok{ background: linear-gradient(180deg,#22c55e,#16a34a); border-color:transparent }
+    .toggle.active{ outline:2px solid var(--accent); box-shadow: 0 0 0 4px rgba(96,165,250,.15) }
+    .kpis{ display:grid; grid-template-columns: repeat(3,1fr); gap:12px; margin-top:8px }
+    .kpi{ background: rgba(255,255,255,.04); padding:12px; border-radius:12px; border:1px solid rgba(255,255,255,.08) }
+    .kpi h3{ margin:0; font-size:13px; color:var(--muted); font-weight:600; letter-spacing:.2px }
+    .kpi .val{ font-variant-numeric: tabular-nums; font-size: clamp(22px, 4.5vw, 36px); font-weight:900 }
+    .kpi small{ color:var(--muted) }
+    .log{ max-height:520px; overflow:auto }
+    table{ width:100%; border-collapse:separate; border-spacing:0 10px }
+    th, td{ text-align:left; padding:8px 10px; font-size:14px }
+    th{ position:sticky; top:0; background:rgba(10,15,25,.9); z-index:2 }
+    tr{ background: rgba(255,255,255,.04) }
+    tr td:first-child, tr th:first-child{ border-top-left-radius:10px; border-bottom-left-radius:10px }
+    tr td:last-child, tr th:last-child{ border-top-right-radius:10px; border-bottom-right-radius:10px }
+    .pill{ padding:3px 8px; border-radius:999px; font-size:12px; font-weight:800; letter-spacing:.2px}
+    .pill.team{ background:rgba(34,197,94,.12); color:#86efac; border:1px solid rgba(34,197,94,.3) }
+    .pill.oppo{ background:rgba(99,102,241,.12); color:#a5b4fc; border:1px solid rgba(99,102,241,.3) }
+    .pill.bo{ background:rgba(245,158,11,.12); color:#fcd34d; border:1px solid rgba(245,158,11,.3) }
+    .pill.other{ background:rgba(148,163,184,.12); color:#cbd5e1; border:1px solid rgba(148,163,184,.3) }
+    .muted{ color:var(--muted) }
+    .footer{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 16px; border-top:1px solid rgba(255,255,255,.08); background: rgba(0,0,0,.18); position:sticky; bottom:0 }
+    .grow{ flex:1 }
+    input[type="text"], input[type="number"]{
+      background: rgba(255,255,255,.04);
+      border:1px solid rgba(255,255,255,.12);
+      color:var(--text);
+      padding:10px 12px; border-radius:10px; font-weight:600;
+    }
+    label{ font-size:12px; color:var(--muted); display:block; margin-bottom:6px }
+    .config{ display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-top:8px }
+    @media (max-width:560px){ .config{ grid-template-columns: 1fr } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- LEFT: Timer & Controls -->
+    <section class="card">
+      <div class="header">
+        <div class="title">Possession Timer</div>
+        <div class="muted" id="halfLabel">Pre-match</div>
+      </div>
+
+      <div class="pad grid">
+        <div class="config">
+          <div>
+            <label for="halfLen">Half length (minutes)</label>
+            <input id="halfLen" type="number" min="1" value="30">
+          </div>
+          <div>
+            <label for="matchTitle">Match title (optional)</label>
+            <input id="matchTitle" type="text" placeholder="e.g., U11 vs Crusaders">
+          </div>
+        </div>
+
+        <div class="clock" id="clock">00:00</div>
+        <div class="sub" id="statusText">Press Kick-off to start. (Tip: Space = Pause/Resume)</div>
+
+        <div class="row">
+          <button id="kickBtn" class="primary">Kick-off</button>
+          <button id="pauseBtn" class="ghost" title="Spacebar also toggles">Pause</button>
+          <button id="halfBtn" class="warn">Half-time</button>
+          <button id="fullBtn" class="danger">Full-time</button>
+          <button id="resetBtn" class="ghost">Reset</button>
+        </div>
+
+        <div class="row">
+          <button id="teamBtn" class="toggle ok">Team</button>
+          <button id="oppoBtn" class="toggle primary">Oppo</button>
+          <button id="boBtn" class="toggle warn">BOPlay</button>
+        </div>
+
+        <div class="kpis">
+          <div class="kpi">
+            <h3>Team</h3>
+            <div class="val" id="teamPct">0%</div>
+            <small id="teamTime" class="muted">00:00</small>
+          </div>
+          <div class="kpi">
+            <h3>Oppo</h3>
+            <div class="val" id="oppoPct">0%</div>
+            <small id="oppoTime" class="muted">00:00</small>
+          </div>
+          <div class="kpi">
+            <h3>Ball Out</h3>
+            <div class="val" id="boPct">0%</div>
+            <small id="boTime" class="muted">00:00</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer">
+        <div class="muted">Export your log:</div>
+        <div class="grow"></div>
+        <button id="exportCsv" class="ghost">Export CSV</button>
+        <button id="copyCsv" class="ghost">Copy CSV</button>
+      </div>
+    </section>
+
+    <!-- RIGHT: Event Log -->
+    <section class="card">
+      <div class="header">
+        <div class="title">Event Log</div>
+        <div class="muted" id="totalsLabel">Totals: 00:00</div>
+      </div>
+      <div class="pad log">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Time</th>
+              <th>Event</th>
+              <th>From → To</th>
+              <th>Segment</th>
+            </tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // ---------- Utilities ----------
+    const fmtMS = ms => {
+      if (!Number.isFinite(ms) || ms < 0) ms = 0;
+      const s = Math.floor(ms/1000);
+      const mm = Math.floor(s/60).toString().padStart(2,'0');
+      const ss = (s%60).toString().padStart(2,'0');
+      return `${mm}:${ss}`;
+    };
+    const pct = (part, total) => total>0 ? Math.round((part/total)*100) : 0;
+    const now = () => performance.now();
+
+    // ---------- State ----------
+    const State = { PRE:'PRE', RUNNING:'RUNNING', PAUSED:'PAUSED', ENDED:'ENDED' };
+    const Poss = { TEAM:'TEAM', OPPO:'OPPO', BO:'BO' };
+
+    let matchState = State.PRE;
+    let half = 1;
+    let matchStart = null;
+    let lastTick = null;
+    let clockMs = 0;
+    let activePoss = null;
+    let possStart = null;
+    let userPaused = false;
+    let pausedPrevPoss = null;
+
+    const totals = { TEAM:0, OPPO:0, BO:0 };
+    const events = []; // {idx, tsMs, label, from,to, segMs, hidden}
+
+    // ---------- DOM ----------
+    const clockEl = document.getElementById('clock');
+    const statusEl = document.getElementById('statusText');
+    const halfLabel = document.getElementById('halfLabel');
+    const totalsLabel = document.getElementById('totalsLabel');
+
+    const teamPctEl = document.getElementById('teamPct');
+    const oppoPctEl = document.getElementById('oppoPct');
+    const boPctEl   = document.getElementById('boPct');
+
+    const teamTimeEl = document.getElementById('teamTime');
+    const oppoTimeEl = document.getElementById('oppoTime');
+    const boTimeEl   = document.getElementById('boTime');
+
+    const logBody = document.getElementById('logBody');
+
+    const kickBtn = document.getElementById('kickBtn');
+    const halfBtn = document.getElementById('halfBtn');
+    const fullBtn = document.getElementById('fullBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+
+    const teamBtn = document.getElementById('teamBtn');
+    const oppoBtn = document.getElementById('oppoBtn');
+    const boBtn = document.getElementById('boBtn');
+
+    const exportCsvBtn = document.getElementById('exportCsv');
+    const copyCsvBtn = document.getElementById('copyCsv');
+
+    const halfLenInput = document.getElementById('halfLen');
+    const matchTitleInput = document.getElementById('matchTitle');
+
+    // ---------- Rendering ----------
+    function setActiveToggle(key){
+      [teamBtn,oppoBtn,boBtn].forEach(b=>b.classList.remove('active'));
+      if (key===Poss.TEAM) teamBtn.classList.add('active');
+      if (key===Poss.OPPO) oppoBtn.classList.add('active');
+      if (key===Poss.BO)   boBtn.classList.add('active');
+    }
+
+    function addEvent(label, from=null, to=null, segMs=null, hidden=false){
+      const ev = { idx: events.length+1, tsMs: clockMs, label, from, to, segMs, hidden };
+      events.push(ev);
+      if(hidden){ return; }
+      const tr = document.createElement('tr');
+      const segTxt = segMs!=null ? fmtMS(segMs) : '—';
+      const fromTo = (from||'—') + ' → ' + (to||'—');
+      const pillClass = to === 'TEAM' ? 'team' : to === 'OPPO' ? 'oppo' : to === 'BO' ? 'bo' : 'other';
+      tr.innerHTML = `
+        <td>${ev.idx}</td>
+        <td>${fmtMS(ev.tsMs)}</td>
+        <td><span class="pill ${pillClass}">${label}</span></td>
+        <td>${fromTo}</td>
+        <td>${segTxt}</td>
+      `;
+      logBody.appendChild(tr);
+      logBody.parentElement.scrollTop = logBody.parentElement.scrollHeight;
+    }
+
+    function updateKpis(){
+      const total = totals.TEAM + totals.OPPO + totals.BO;
+      teamPctEl.textContent = pct(totals.TEAM, total) + '%';
+      oppoPctEl.textContent = pct(totals.OPPO, total) + '%';
+      boPctEl.textContent   = pct(totals.BO,   total) + '%';
+
+      teamTimeEl.textContent = fmtMS(totals.TEAM);
+      oppoTimeEl.textContent = fmtMS(totals.OPPO);
+      boTimeEl.textContent   = fmtMS(totals.BO);
+
+      totalsLabel.textContent = `Totals: ${fmtMS(total)}`;
+    }
+
+    function setStatus(msg){ statusEl.textContent = msg; }
+    function setHalfLabel(){
+      if (matchState===State.PRE) halfLabel.textContent = 'Pre-match';
+      else if (matchState===State.ENDED) halfLabel.textContent = 'Full-time';
+      else halfLabel.textContent = `Half ${half}`;
+    }
+
+    // ---------- Core logic ----------
+    function startMatch(){
+      if (matchState===State.RUNNING) return;
+      if (matchState===State.ENDED) return;
+      matchState = State.RUNNING;
+      if (matchStart===null) matchStart = now();
+      lastTick = now();
+      setStatus('Match running. Choose possession (Team / Oppo / BOPlay).');
+      setHalfLabel();
+      addEvent('Kick-off', null, null, null, false);
+      tick();
+    }
+
+    function pauseToggle(){
+      if (matchState===State.RUNNING){
+        userPaused = true;
+        matchState = State.PAUSED;
+        if (activePoss && possStart!=null){
+          const elapsed = now() - possStart;
+          totals[activePoss] += elapsed;
+          addEvent('Paused', activePoss, null, elapsed, true); // hidden
+          pausedPrevPoss = activePoss;
+          activePoss = null;
+          possStart = null;
+          setActiveToggle(pausedPrevPoss);
+          updateKpis();
+        }
+        pauseBtn.textContent = 'Resume';
+        setStatus('Paused. Press Resume or Space to continue.');
+        return;
+      }
+      if (matchState===State.PAUSED && userPaused){
+        matchState = State.RUNNING;
+        if (pausedPrevPoss){
+          activePoss = pausedPrevPoss;
+          possStart = now();
+          addEvent('Resumed', null, activePoss, null, true); // hidden
+          setActiveToggle(activePoss);
+        }
+        userPaused = false;
+        pauseBtn.textContent = 'Pause';
+        setStatus('Resumed.');
+        lastTick = now();
+        tick();
+      }
+    }
+
+    function pauseForHalfTime(){
+      if (matchState!==State.RUNNING) return;
+      closeCurrentSegment('Half-time');
+      matchState = State.PAUSED;
+      setStatus('Half-time. Press Kick-off to start the next half.');
+      addEvent('Half-time', activePoss, null, null, false);
+      activePoss = null;
+      possStart = null;
+      half = Math.min(2, half+1);
+      setHalfLabel();
+    }
+
+    function endMatch(){
+      if (matchState===State.ENDED || matchState===State.PRE) return;
+      closeCurrentSegment('Full-time');
+      matchState = State.ENDED;
+      setStatus('Full-time. Use Reset to start over.');
+      addEvent('Full-time', activePoss, null, null, false);
+      activePoss = null;
+      possStart = null;
+      setHalfLabel();
+    }
+
+    function resetAll(){
+      matchState = State.PRE;
+      half = 1;
+      matchStart = null;
+      lastTick = null;
+      clockMs = 0;
+      activePoss = null;
+      possStart = null;
+      userPaused = false;
+      pausedPrevPoss = null;
+      totals.TEAM = totals.OPPO = totals.BO = 0;
+      while (logBody.firstChild) logBody.removeChild(logBody.firstChild);
+      events.length = 0;
+      setActiveToggle(null);
+      setStatus('Press Kick-off to start. (Tip: Space = Pause/Resume)');
+      setHalfLabel();
+      pauseBtn.textContent = 'Pause';
+      updateKpis();
+      renderClock();
+    }
+
+    function switchPossession(to){
+      if (matchState!==State.RUNNING) return;
+      if (activePoss === to) return;
+      const from = activePoss;
+      const segMs = closeCurrentSegment(`Switch to ${to}`);
+      activePoss = to;
+      possStart = now();
+      setActiveToggle(to);
+      setStatus(`Possession: ${to}`);
+      addEvent(`Start ${to}`, from, to, segMs, false);
+      updateKpis();
+    }
+
+    function closeCurrentSegment(reasonLabel){
+      if (activePoss && possStart!=null){
+        const elapsed = now() - possStart;
+        totals[activePoss] += elapsed;
+        const from = activePoss;
+        addEvent(`End ${from} (${reasonLabel})`, from, null, elapsed, false);
+        activePoss = null;
+        possStart = null;
+        updateKpis();
+        return elapsed;
+      }
+      return null;
+    }
+
+    function renderClock(){
+      clockEl.textContent = fmtMS(clockMs);
+    }
+
+    function tick(){
+      if (matchState!==State.RUNNING) return;
+      const t = now();
+      const dt = t - lastTick;
+      lastTick = t;
+      clockMs += dt;
+
+      renderClock();
+      if (activePoss && possStart!=null){
+        const liveTotals = { ...totals };
+        liveTotals[activePoss] += (t - possStart);
+        const total = liveTotals.TEAM + liveTotals.OPPO + liveTotals.BO;
+        teamPctEl.textContent = pct(liveTotals.TEAM, total) + '%';
+        oppoPctEl.textContent = pct(liveTotals.OPPO, total) + '%';
+        boPctEl.textContent   = pct(liveTotals.BO,   total) + '%';
+        teamTimeEl.textContent = fmtMS(liveTotals.TEAM);
+        oppoTimeEl.textContent = fmtMS(liveTotals.OPPO);
+        boTimeEl.textContent   = fmtMS(liveTotals.BO);
+        totalsLabel.textContent = `Totals: ${fmtMS(total)}`;
+      }
+
+      requestAnimationFrame(tick);
+    }
+
+    // ---------- CSV Export ----------
+    function csvEscape(s){
+      if (s==null) return '';
+      s = String(s);
+      if (s.includes(',') || s.includes('"') || s.includes('\\n')){
+        return '"' + s.replace(/"/g,'""') + '"';
+      }
+      return s;
+    }
+
+    function buildCsv(){
+      const title = matchTitleInput.value ? matchTitleInput.value.trim() : '';
+      const header = [
+        'index','match_time','event','from','to','segment_ms','segment_time',
+        'team_ms','oppo_ms','ballout_ms','team_time','oppo_time','ballout_time',
+        'team_pct','oppo_pct','ballout_pct','half','half_length_minutes','match_title'
+      ].join(',');
+
+      let tTEAM=0, tOPPO=0, tBO=0;
+      let csvRows = [header];
+      for (const ev of events){
+        if (ev.segMs && ev.from){
+          if (ev.from==='TEAM') tTEAM += ev.segMs;
+          else if (ev.from==='OPPO') tOPPO += ev.segMs;
+          else if (ev.from==='BO') tBO += ev.segMs;
+        }
+        const total = tTEAM + tOPPO + tBO;
+        const row = [
+          ev.idx, fmtMS(ev.tsMs), ev.label, ev.from||'', ev.to||'',
+          ev.segMs!=null ? ev.segMs : '', ev.segMs!=null ? fmtMS(ev.segMs) : '',
+          tTEAM, tOPPO, tBO, fmtMS(tTEAM), fmtMS(tOPPO), fmtMS(tBO),
+          pct(tTEAM,total), pct(tOPPO,total), pct(tBO,total),
+          half, parseInt(halfLenInput.value||'30',10), title
+        ].map(csvEscape).join(',');
+        csvRows.push(row);
+      }
+      return csvRows.join('\\n');
+    }
+
+    function download(filename, text){
+      const blob = new Blob([text], {type:'text/csv;charset=utf-8'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); },0);
+    }
+
+    // ---------- Wire up ----------
+    kickBtn.addEventListener('click', startMatch);
+    pauseBtn.addEventListener('click', pauseToggle);
+    halfBtn.addEventListener('click', pauseForHalfTime);
+    fullBtn.addEventListener('click', endMatch);
+    resetBtn.addEventListener('click', resetAll);
+
+    teamBtn.addEventListener('click', ()=>switchPossession(Poss.TEAM));
+    oppoBtn.addEventListener('click', ()=>switchPossession(Poss.OPPO));
+    boBtn.addEventListener('click', ()=>switchPossession(Poss.BO));
+
+    exportCsvBtn.addEventListener('click', ()=>{
+      const title = matchTitleInput.value ? matchTitleInput.value.trim().replace(/\\s+/g,'_') : 'match';
+      const fname = `possession_log_${title || 'untitled'}.csv`;
+      download(fname, buildCsv());
+    });
+    copyCsvBtn.addEventListener('click', async ()=>{
+      const csv = buildCsv();
+      try{
+        await navigator.clipboard.writeText(csv);
+        setStatus('CSV copied to clipboard.');
+      }catch{
+        setStatus('Copy failed (clipboard permissions). Use Export CSV instead.');
+      }
+    });
+    halfLenInput.addEventListener('input', renderClock);
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e)=>{
+      if (e.code==='Space'){ e.preventDefault(); pauseToggle(); }
+      if (e.key==='k' || e.key==='K'){ startMatch(); }
+      if (e.key==='h' || e.key==='H'){ pauseForHalfTime(); }
+      if (e.key==='f' || e.key==='F'){ endMatch(); }
+      if (e.key==='r' || e.key==='R'){ resetAll(); }
+      if (e.key==='t' || e.key==='T'){ switchPossession(Poss.TEAM); }
+      if (e.key==='o' || e.key==='O'){ switchPossession(Poss.OPPO); }
+      if (e.key==='b' || e.key==='B'){ switchPossession(Poss.BO); }
+    });
+
+    // Init
+    resetAll();
+  </script>
+</body>
+</html>
